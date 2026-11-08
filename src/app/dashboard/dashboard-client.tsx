@@ -46,6 +46,9 @@ const PRICE_SEGMENTS: { value: string; label: string }[] = [
   { value: "7", label: "Đại tỷ phú (trên 100 tỷ)" },
 ];
 
+// Đặc điểm (attribute) — the source's own feature tags.
+const ATTRIBUTES = ["Ô tô", "Mặt phố", "Kinh doanh", "Chung cư", "Dòng tiền", "Thang máy"];
+
 // Source timestamps are unix seconds; show dd/mm/yyyy.
 function formatDate(...ts: (number | null | undefined)[]): string {
   const t = ts.find((x) => x != null && x > 0);
@@ -85,6 +88,7 @@ export function DashboardClient({
   const [appliedLo, setAppliedLo] = useState(0); // applied (drives query)
   const [appliedHi, setAppliedHi] = useState(PRICE_MAX);
   const [floors, setFloors] = useState(ALL);
+  const [attribute, setAttribute] = useState(ALL);
   const [surveyed, setSurveyed] = useState(ALL);
   const [sortBy, setSortBy] = useState("area");
   const [sortDir, setSortDir] = useState("desc");
@@ -139,6 +143,7 @@ export function DashboardClient({
       if (appliedLo > 0) params.set("minPrice", String(appliedLo));
       if (appliedHi < PRICE_MAX) params.set("maxPrice", String(appliedHi));
       if (floors !== ALL) params.set("floors", floors);
+      if (attribute !== ALL) params.set("attribute", attribute);
       if (surveyed !== ALL) params.set("surveyed", surveyed === "yes" ? "yes" : "no");
       if (isAdmin && viewUser !== "self") params.set("viewUser", viewUser);
 
@@ -153,7 +158,7 @@ export function DashboardClient({
     } finally {
       setLoading(false);
     }
-  }, [page, sortBy, sortDir, keyword, district, ward, minFront, priceSeg, appliedLo, appliedHi, floors, surveyed, viewUser, isAdmin, router]);
+  }, [page, sortBy, sortDir, keyword, district, ward, minFront, priceSeg, appliedLo, appliedHi, floors, attribute, surveyed, viewUser, isAdmin, router]);
 
   useEffect(() => {
     loadFilters();
@@ -382,6 +387,18 @@ export function DashboardClient({
           options={[
             { value: ALL, label: "Kết cấu: mọi số tầng" },
             ...filtersData.floors.map((f) => ({ value: String(f), label: `${f} tầng` })),
+          ]}
+        />
+
+        <Combobox
+          value={attribute}
+          onChange={(v) => { setAttribute(v); resetToFirstPage(); }}
+          placeholder="Đặc điểm"
+          searchPlaceholder="Tìm đặc điểm..."
+          emptyText="Không có"
+          options={[
+            { value: ALL, label: "Mọi đặc điểm" },
+            ...ATTRIBUTES.map((a) => ({ value: a, label: a })),
           ]}
         />
 
