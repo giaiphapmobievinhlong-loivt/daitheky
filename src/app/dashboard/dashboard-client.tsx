@@ -33,15 +33,16 @@ import {
 
 const ALL = "__all__";
 
-// Price segments (phân khúc) in tỷ. [min, max) — max null = no upper bound.
-const PRICE_SEGMENTS: { value: string; label: string; min?: number; max?: number }[] = [
+// Price segments (phân khúc) — the source's own classification codes (1..7).
+const PRICE_SEGMENTS: { value: string; label: string }[] = [
   { value: ALL, label: "Mọi phân khúc" },
-  { value: "0-3", label: "Dưới 3 tỷ", max: 3 },
-  { value: "3-5", label: "3 – 5 tỷ", min: 3, max: 5 },
-  { value: "5-10", label: "5 – 10 tỷ", min: 5, max: 10 },
-  { value: "10-20", label: "10 – 20 tỷ", min: 10, max: 20 },
-  { value: "20-50", label: "20 – 50 tỷ", min: 20, max: 50 },
-  { value: "50-", label: "Trên 50 tỷ", min: 50 },
+  { value: "1", label: "Nhỏ 3 (dưới 3 tỷ)" },
+  { value: "2", label: "3 đến 6 tỷ" },
+  { value: "3", label: "6 đến 10 tỷ" },
+  { value: "4", label: "10 đến 20 tỷ" },
+  { value: "5", label: "Triệu đô (20 – 50 tỷ)" },
+  { value: "6", label: "Tỷ phú (50 – 100 tỷ)" },
+  { value: "7", label: "Đại tỷ phú (trên 100 tỷ)" },
 ];
 
 // Source timestamps are unix seconds; show dd/mm/yyyy.
@@ -128,11 +129,7 @@ export function DashboardClient({
       if (district !== ALL) params.set("district", district);
       if (ward !== ALL) params.set("ward", ward);
       if (minFront) params.set("minFront", minFront);
-      if (priceSeg !== ALL) {
-        const seg = PRICE_SEGMENTS.find((s) => s.value === priceSeg);
-        if (seg?.min != null) params.set("minPrice", String(seg.min));
-        if (seg?.max != null) params.set("maxPrice", String(seg.max));
-      }
+      if (priceSeg !== ALL) params.set("segment", priceSeg);
       if (floors !== ALL) params.set("floors", floors);
       if (surveyed !== ALL) params.set("surveyed", surveyed === "yes" ? "yes" : "no");
       if (isAdmin && viewUser !== "self") params.set("viewUser", viewUser);
