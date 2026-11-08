@@ -16,6 +16,35 @@ import { Badge } from "@/components/ui/badge";
 import type { ListingDTO } from "@/lib/types";
 import { Loader2, Upload, Trash2, CheckCircle2, Circle } from "lucide-react";
 
+// Resize to max 1600px on the long edge and re-encode as JPEG ~0.82 quality,
+// entirely in the browser. Falls back to the original file if the format can't
+// be decoded (e.g. some iPhone HEIC) or anything goes wrong.
+async function compressImage(file: File): Promise<File> {
+  if (!file.type.startsWith("image/")) return file;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const maxDim = 1600;
+    const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
+    const width = Math.round(bitmap.width * scale);
+    const height = Math.round(bitmap.height * scale);
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return file;
+    ctx.drawImage(bitmap, 0, 0, width, height);
+    bitmap.close?.();
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, "image/jpeg", 0.82)
+    );
+    if (!blob || blob.size >= file.size) return file; // no gain → keep original
+    const name = file.name.replace(/\.[^.]+$/, "") + ".jpg";
+    return new File([blob], name, { type: "image/jpeg" });
+  } catch {
+    return file;
+  }
+}
+
 export function SurveyDialog({
   listing,
   open,
@@ -72,17 +101,46 @@ export function SurveyDialog({
     if (!files || files.length === 0) return;
     setUploading(true);
     try {
-      const fd = new FormData();
-      Array.from(files).forEach((f) => fd.append("files", f));
-      const res = await fetch(`/api/listings/${listing!.id}/upload`, {
-        method: "POST",
-        body: fd,
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Upload thất bại");
-      setPhotos(json.photos);
+      // 1) Shrink + compress each photo in the browser (big phone photos ~5MB
+      //    → ~250KB) so uploads are fast and stay under the server body limit.
+      const compressed = await Promise.all(Array.from(files).map(compressImage));
+
+      // 2) Split into batches under ~4MB each (serverless body limit is 4.5MB).
+      const batches: File[][] = [];
+      let cur: File[] = [];
+      let curSize = 0;
+      for (const f of compressed) {
+        if (cur.length && curSize + f.size > 4_000_000) {
+          batches.push(cur);
+          cur = [];
+          curSize = 0;
+        }
+        cur.push(f);
+        curSize += f.size;
+      }
+      if (cur.length) batches.push(cur);
+
+      // 3) Upload batch by batch; show progress.
+      let latest = photos;
+      let doneCount = 0;
+      for (const batch of batches) {
+        const fd = new FormData();
+        batch.forEach((f) => fd.append("files", f));
+        const res = await fetch(`/api/listings/${listing!.id}/upload`, {
+          method: "POST",
+          body: fd,
+        });
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.error || "Upload thất bại");
+        latest = json.photos;
+        doneCount += batch.length;
+        setPhotos(latest);
+        if (batches.length > 1) {
+          toast.info(`Đã tải ${doneCount}/${compressed.length} ảnh...`);
+        }
+      }
       setSurveyed(true);
-      toast.success("Đã tải ảnh lên");
+      toast.success(`Đã tải ${compressed.length} ảnh lên`);
       onSaved();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Lỗi upload");

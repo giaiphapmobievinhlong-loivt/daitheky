@@ -56,14 +56,16 @@ export async function POST(
     return NextResponse.json({ error: "Không có tệp nào" }, { status: 400 });
   }
 
-  const urls: string[] = [];
-  for (const file of files) {
-    const blob = await put(`survey/${id}/${session.userId}/${file.name}`, file, {
-      access: "public",
-      addRandomSuffix: true,
-    });
-    urls.push(blob.url);
-  }
+  // Upload all photos to Blob in parallel (was sequential → slow).
+  const urls = await Promise.all(
+    files.map(async (file) => {
+      const blob = await put(`survey/${id}/${session.userId}/${file.name}`, file, {
+        access: "public",
+        addRandomSuffix: true,
+      });
+      return blob.url;
+    })
+  );
 
   const next = [...(row.photos ?? []), ...urls];
   await db
