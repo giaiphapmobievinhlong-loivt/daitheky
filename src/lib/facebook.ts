@@ -77,7 +77,7 @@ export async function postToPage(
   pageToken: string,
   message: string,
   photoUrls: string[]
-): Promise<{ id?: string; error?: string }> {
+): Promise<{ id?: string; error?: string; posted?: number }> {
   try {
     if (photoUrls.length === 0) {
       const res = await fetch(`${FB_GRAPH}/${pageId}/feed`, {
@@ -100,8 +100,11 @@ export async function postToPage(
     }
 
     // Multiple photos: upload unpublished, then attach to a feed post.
+    // Bad/unreachable image URLs are skipped (not fatal) so one broken photo
+    // doesn't sink the whole post.
     const mediaIds: string[] = [];
-    for (const url of photoUrls.slice(0, 10)) {
+    let lastUploadErr = "";
+    for (const url of photoUrls.slice(0, 20)) {
       const res = await fetch(`${FB_GRAPH}/${pageId}/photos`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -109,6 +112,10 @@ export async function postToPage(
       });
       const j = await res.json();
       if (j.id) mediaIds.push(j.id);
+      else if (j.error?.message) lastUploadErr = j.error.message;
+    }
+    if (mediaIds.length === 0) {
+      return { error: lastUploadErr || "Không tải được ảnh nào lên Facebook" };
     }
     const attached = mediaIds.map((id) => ({ media_fbid: id }));
     const res = await fetch(`${FB_GRAPH}/${pageId}/feed`, {
@@ -117,7 +124,7 @@ export async function postToPage(
       body: JSON.stringify({ message, attached_media: attached, access_token: pageToken }),
     });
     const j = await res.json();
-    return j.error ? { error: j.error.message } : { id: j.id };
+    return j.error ? { error: j.error.message } : { id: j.id, posted: mediaIds.length };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Lỗi đăng Facebook" };
   }

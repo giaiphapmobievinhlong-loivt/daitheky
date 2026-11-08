@@ -38,6 +38,8 @@ export function PostDialog({
   const [gallery, setGallery] = useState<string[]>([]);
   const [loadingGallery, setLoadingGallery] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [broken, setBroken] = useState<Set<string>>(new Set()); // images that failed to load
+  const MAX_PHOTOS = 20; // Facebook multi-photo post cap
 
   // facebook
   const [fbPages, setFbPages] = useState<{ id: string; name: string }[]>([]);
@@ -58,6 +60,7 @@ export function PostDialog({
     if (!open || !listing) return;
     const cached = Array.isArray(listing.images) ? listing.images : [];
     setGallery(cached);
+    setBroken(new Set());
     setLoadingGallery(true);
     fetch(`/api/listings/${listing.id}/gallery`)
       .then((r) => (r.ok ? r.json() : { images: [] }))
@@ -84,9 +87,14 @@ export function PostDialog({
     setSelected(new Set(allImages));
   }, [allImages]);
 
+  // Good images = not failed to load. Selected-for-posting excludes broken ones.
+  const goodImages = useMemo(
+    () => allImages.filter((x) => !broken.has(x)),
+    [allImages, broken]
+  );
   const selectedImages = useMemo(
-    () => allImages.filter((x) => selected.has(x)),
-    [allImages, selected]
+    () => goodImages.filter((x) => selected.has(x)),
+    [goodImages, selected]
   );
 
   function toggle(src: string) {
@@ -148,16 +156,22 @@ export function PostDialog({
       toast.error("Chọn Trang để đăng");
       return;
     }
+    const photos = selectedImages.slice(0, MAX_PHOTOS);
+    if (selectedImages.length > MAX_PHOTOS) {
+      toast.info(`Facebook chỉ cho đăng tối đa ${MAX_PHOTOS} ảnh/bài — sẽ đăng ${MAX_PHOTOS} ảnh đầu`);
+    }
     setPosting(true);
     try {
       const res = await fetch("/api/facebook/post", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pageId: selectedPage, message: text, photoUrls: selectedImages }),
+        body: JSON.stringify({ pageId: selectedPage, message: text, photoUrls: photos }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Đăng thất bại");
-      toast.success("Đã đăng lên Fanpage");
+      toast.success(
+        json.posted ? `Đã đăng lên Fanpage (${json.posted} ảnh)` : "Đã đăng lên Fanpage"
+      );
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Lỗi đăng Fanpage");
     } finally {
@@ -187,13 +201,13 @@ export function PostDialog({
         <div className="space-y-1">
           <div className="flex items-center justify-between text-sm">
             <span className="font-medium">
-              Ảnh ({selectedImages.length}/{allImages.length} đã chọn)
+              Ảnh ({selectedImages.length}/{goodImages.length} đã chọn)
               {loadingGallery && <Loader2 className="inline ml-2 h-3 w-3 animate-spin" />}
             </span>
             <div className="flex gap-2">
               <button
                 className="text-xs text-primary hover:underline"
-                onClick={() => setSelected(new Set(allImages))}
+                onClick={() => setSelected(new Set(goodImages))}
               >
                 Chọn tất cả
               </button>
@@ -207,6 +221,7 @@ export function PostDialog({
           </div>
           <div className="grid grid-cols-5 gap-2 max-h-[220px] overflow-y-auto">
             {allImages.map((src) => {
+              if (broken.has(src)) return null; // hide images that failed to load
               const on = selected.has(src);
               return (
                 <button
@@ -218,7 +233,18 @@ export function PostDialog({
                   }`}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={src} alt="" className="h-full w-full object-cover" />
+                  <img
+                    src={src}
+                    alt=""
+                    className="h-full w-full object-cover"
+                    onError={() =>
+                      setBroken((prev) => {
+                        const next = new Set(prev);
+                        next.add(src);
+                        return next;
+                      })
+                    }
+                  />
                   {on && (
                     <span className="absolute right-0.5 top-0.5 rounded-full bg-primary text-primary-foreground">
                       <Check className="h-3.5 w-3.5" />
@@ -227,7 +253,7 @@ export function PostDialog({
                 </button>
               );
             })}
-            {!loadingGallery && allImages.length === 0 && (
+            {!loadingGallery && goodImages.length === 0 && (
               <span className="col-span-5 text-sm text-muted-foreground">Không có ảnh</span>
             )}
           </div>
