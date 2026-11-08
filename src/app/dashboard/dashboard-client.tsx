@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Combobox } from "@/components/ui/combobox";
+import { PriceRange } from "@/components/ui/price-range";
 import {
   Table,
   TableBody,
@@ -78,6 +79,11 @@ export function DashboardClient({
   const [ward, setWard] = useState(ALL);
   const [minFront, setMinFront] = useState("");
   const [priceSeg, setPriceSeg] = useState(ALL);
+  const PRICE_MAX = 10000; // tỷ — hi === PRICE_MAX means "no upper limit"
+  const [priceLo, setPriceLo] = useState(0); // draft (slider visual)
+  const [priceHi, setPriceHi] = useState(PRICE_MAX);
+  const [appliedLo, setAppliedLo] = useState(0); // applied (drives query)
+  const [appliedHi, setAppliedHi] = useState(PRICE_MAX);
   const [floors, setFloors] = useState(ALL);
   const [surveyed, setSurveyed] = useState(ALL);
   const [sortBy, setSortBy] = useState("area");
@@ -130,6 +136,8 @@ export function DashboardClient({
       if (ward !== ALL) params.set("ward", ward);
       if (minFront) params.set("minFront", minFront);
       if (priceSeg !== ALL) params.set("segment", priceSeg);
+      if (appliedLo > 0) params.set("minPrice", String(appliedLo));
+      if (appliedHi < PRICE_MAX) params.set("maxPrice", String(appliedHi));
       if (floors !== ALL) params.set("floors", floors);
       if (surveyed !== ALL) params.set("surveyed", surveyed === "yes" ? "yes" : "no");
       if (isAdmin && viewUser !== "self") params.set("viewUser", viewUser);
@@ -145,7 +153,7 @@ export function DashboardClient({
     } finally {
       setLoading(false);
     }
-  }, [page, sortBy, sortDir, keyword, district, ward, minFront, priceSeg, floors, surveyed, viewUser, isAdmin, router]);
+  }, [page, sortBy, sortDir, keyword, district, ward, minFront, priceSeg, appliedLo, appliedHi, floors, surveyed, viewUser, isAdmin, router]);
 
   useEffect(() => {
     loadFilters();
@@ -352,6 +360,19 @@ export function DashboardClient({
           options={PRICE_SEGMENTS.map((s) => ({ value: s.value, label: s.label }))}
         />
 
+        <PriceRange
+          className="flex flex-col justify-center sm:col-span-2"
+          max={PRICE_MAX}
+          lo={priceLo}
+          hi={priceHi}
+          onChange={(lo, hi) => { setPriceLo(lo); setPriceHi(hi); }}
+          onCommit={(lo, hi) => {
+            setAppliedLo(lo);
+            setAppliedHi(hi);
+            resetToFirstPage();
+          }}
+        />
+
         <Combobox
           value={floors}
           onChange={(v) => { setFloors(v); resetToFirstPage(); }}
@@ -415,7 +436,16 @@ export function DashboardClient({
         )}
 
         <div className="flex items-center gap-2">
-          <Button variant="secondary" onClick={resetToFirstPage}>Lọc</Button>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setAppliedLo(priceLo);
+              setAppliedHi(priceHi);
+              resetToFirstPage();
+            }}
+          >
+            Lọc
+          </Button>
         </div>
       </div>
 

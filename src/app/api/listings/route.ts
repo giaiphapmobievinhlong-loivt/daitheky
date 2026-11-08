@@ -28,6 +28,8 @@ export async function GET(req: Request) {
   };
   const minFront = num("minFront");
   const segment = q.get("segment") ?? ""; // source price segment code 1..7
+  const minPrice = num("minPrice"); // tỷ
+  const maxPrice = num("maxPrice"); // tỷ
 
   // Who's survey are we viewing? Members always see their own.
   const viewUser = q.get("viewUser") ?? ""; // admin only: a userId, or "all"
@@ -48,6 +50,8 @@ export async function GET(req: Request) {
     const seg = parseInt(segment, 10);
     if (!Number.isNaN(seg)) conds.push(eq(listings.segment, seg));
   }
+  if (minPrice != null) conds.push(sql`${listings.priceValue} >= ${minPrice}`);
+  if (maxPrice != null) conds.push(sql`${listings.priceValue} <= ${maxPrice}`);
   if (floors) {
     const f = parseInt(floors, 10);
     if (!Number.isNaN(f)) conds.push(eq(listings.floor, f));
