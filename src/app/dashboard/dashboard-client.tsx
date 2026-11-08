@@ -33,6 +33,17 @@ import {
 
 const ALL = "__all__";
 
+// Price segments (phân khúc) in tỷ. [min, max) — max null = no upper bound.
+const PRICE_SEGMENTS: { value: string; label: string; min?: number; max?: number }[] = [
+  { value: ALL, label: "Mọi phân khúc" },
+  { value: "0-3", label: "Dưới 3 tỷ", max: 3 },
+  { value: "3-5", label: "3 – 5 tỷ", min: 3, max: 5 },
+  { value: "5-10", label: "5 – 10 tỷ", min: 5, max: 10 },
+  { value: "10-20", label: "10 – 20 tỷ", min: 10, max: 20 },
+  { value: "20-50", label: "20 – 50 tỷ", min: 20, max: 50 },
+  { value: "50-", label: "Trên 50 tỷ", min: 50 },
+];
+
 // Source timestamps are unix seconds; show dd/mm/yyyy.
 function formatDate(...ts: (number | null | undefined)[]): string {
   const t = ts.find((x) => x != null && x > 0);
@@ -65,6 +76,7 @@ export function DashboardClient({
   const [district, setDistrict] = useState(ALL);
   const [ward, setWard] = useState(ALL);
   const [minFront, setMinFront] = useState("");
+  const [priceSeg, setPriceSeg] = useState(ALL);
   const [floors, setFloors] = useState(ALL);
   const [surveyed, setSurveyed] = useState(ALL);
   const [sortBy, setSortBy] = useState("area");
@@ -116,6 +128,11 @@ export function DashboardClient({
       if (district !== ALL) params.set("district", district);
       if (ward !== ALL) params.set("ward", ward);
       if (minFront) params.set("minFront", minFront);
+      if (priceSeg !== ALL) {
+        const seg = PRICE_SEGMENTS.find((s) => s.value === priceSeg);
+        if (seg?.min != null) params.set("minPrice", String(seg.min));
+        if (seg?.max != null) params.set("maxPrice", String(seg.max));
+      }
       if (floors !== ALL) params.set("floors", floors);
       if (surveyed !== ALL) params.set("surveyed", surveyed === "yes" ? "yes" : "no");
       if (isAdmin && viewUser !== "self") params.set("viewUser", viewUser);
@@ -131,7 +148,7 @@ export function DashboardClient({
     } finally {
       setLoading(false);
     }
-  }, [page, sortBy, sortDir, keyword, district, ward, minFront, floors, surveyed, viewUser, isAdmin, router]);
+  }, [page, sortBy, sortDir, keyword, district, ward, minFront, priceSeg, floors, surveyed, viewUser, isAdmin, router]);
 
   useEffect(() => {
     loadFilters();
@@ -327,6 +344,15 @@ export function DashboardClient({
           onKeyDown={(e) => {
             if (e.key === "Enter") resetToFirstPage();
           }}
+        />
+
+        <Combobox
+          value={priceSeg}
+          onChange={(v) => { setPriceSeg(v); resetToFirstPage(); }}
+          placeholder="Phân khúc giá"
+          searchPlaceholder="Tìm phân khúc..."
+          emptyText="Không có"
+          options={PRICE_SEGMENTS.map((s) => ({ value: s.value, label: s.label }))}
         />
 
         <Combobox

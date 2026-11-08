@@ -27,6 +27,8 @@ export async function GET(req: Request) {
     return Number.isNaN(v) ? null : v;
   };
   const minFront = num("minFront");
+  const minPrice = num("minPrice"); // tỷ
+  const maxPrice = num("maxPrice"); // tỷ
 
   // Who's survey are we viewing? Members always see their own.
   const viewUser = q.get("viewUser") ?? ""; // admin only: a userId, or "all"
@@ -43,6 +45,8 @@ export async function GET(req: Request) {
   if (district) conds.push(eq(listings.districtName, district));
   if (ward) conds.push(eq(listings.wardName, ward));
   if (minFront != null) conds.push(sql`${listings.front} >= ${minFront}`);
+  if (minPrice != null) conds.push(sql`${listings.priceValue} >= ${minPrice}`);
+  if (maxPrice != null) conds.push(sql`${listings.priceValue} < ${maxPrice}`);
   if (floors) {
     const f = parseInt(floors, 10);
     if (!Number.isNaN(f)) conds.push(eq(listings.floor, f));
