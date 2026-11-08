@@ -367,7 +367,7 @@ export function DashboardClient({
         />
 
         <PriceRange
-          className="flex flex-col justify-center sm:col-span-2"
+          className="col-span-full flex flex-col justify-center px-1"
           max={PRICE_MAX}
           lo={priceLo}
           hi={priceHi}
