@@ -75,7 +75,10 @@ export async function POST(req: Request) {
             attribute: sql`excluded.attribute`,
             avatar: sql`excluded.avatar`,
             imagesAlbum: sql`excluded.images_album`,
-            images: sql`excluded.images`,
+            // Keep the cached full-image URLs (populated on-demand by the Post
+            // dialog) — only take the new value if it actually has images, so a
+            // re-sync (search feed returns none) never wipes the cache.
+            images: sql`case when excluded.images is not null and jsonb_array_length(excluded.images) > 0 then excluded.images else ${listings.images} end`,
             zoneGroup: sql`excluded.zone_group`,
             saleType: sql`excluded.sale_type`,
             transferStatus: sql`excluded.transfer_status`,

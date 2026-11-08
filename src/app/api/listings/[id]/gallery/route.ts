@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { SourceAuthError } from "@/lib/source-api";
+import { db } from "@/db";
+import { listings } from "@/db/schema";
+import { eq } from "drizzle-orm";
 
 export const maxDuration = 30;
 
@@ -44,6 +47,12 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
           .filter((u): u is string => !!u)
       )
     );
+    // Cache the fetched image URLs on the listing so the Post dialog can show
+    // them instantly next time without re-hitting the source.
+    if (urls.length) {
+      await db.update(listings).set({ images: urls }).where(eq(listings.id, id)).catch(() => {});
+    }
+
     return NextResponse.json({ images: urls, count: urls.length });
   } catch (e) {
     if (e instanceof SourceAuthError) {

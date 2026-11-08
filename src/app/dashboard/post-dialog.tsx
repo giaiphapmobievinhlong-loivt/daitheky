@@ -52,15 +52,20 @@ export function PostDialog({
     return Array.from(new Set(all.filter((x): x is string => !!x)));
   }, [listing, gallery]);
 
-  // When the dialog opens for a listing: fetch its full gallery + default-select all.
+  // When the dialog opens for a listing: show cached images instantly, then
+  // refresh the full gallery from the source in the background.
   useEffect(() => {
     if (!open || !listing) return;
-    setGallery([]);
+    const cached = Array.isArray(listing.images) ? listing.images : [];
+    setGallery(cached);
     setLoadingGallery(true);
     fetch(`/api/listings/${listing.id}/gallery`)
       .then((r) => (r.ok ? r.json() : { images: [] }))
-      .then((j) => setGallery(Array.isArray(j.images) ? j.images : []))
-      .catch(() => setGallery([]))
+      .then((j) => {
+        const fresh = Array.isArray(j.images) ? j.images : [];
+        if (fresh.length) setGallery(fresh);
+      })
+      .catch(() => {})
       .finally(() => setLoadingGallery(false));
 
     fetch("/api/facebook/status")
