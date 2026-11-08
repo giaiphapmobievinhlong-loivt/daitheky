@@ -26,15 +26,16 @@ export function PriceRange({
   className?: string;
 }) {
   const commit = () => onCommit?.(lo, hi);
+  const r1 = (v: number) => Math.round(v * 10) / 10; // avoid float drift at step 0.1
   const pct = (v: number) => ((v - min) / (max - min)) * 100;
   const loPct = pct(lo);
   const hiPct = pct(hi);
-  const hiLabel = hi >= max ? `${max}+` : hi;
+  const hiLabel = hi >= max ? `${max}+` : r1(hi);
 
   return (
     <div className={className}>
       <div className="mb-1 text-sm text-muted-foreground">
-        Giá: <span className="font-medium text-primary">{lo}–{hiLabel} tỷ</span>
+        Giá: <span className="font-medium text-primary">{r1(lo)}–{hiLabel} tỷ</span>
       </div>
       <div className="relative h-5 select-none">
         {/* base track */}
@@ -53,7 +54,7 @@ export function PriceRange({
           value={lo}
           onChange={(e) => {
             const v = Math.min(Number(e.target.value), hi - step);
-            onChange(Math.max(min, v), hi);
+            onChange(r1(Math.max(min, v)), hi);
           }}
           onPointerUp={commit}
           onKeyUp={commit}
@@ -69,7 +70,7 @@ export function PriceRange({
           value={hi}
           onChange={(e) => {
             const v = Math.max(Number(e.target.value), lo + step);
-            onChange(lo, Math.min(max, v));
+            onChange(lo, r1(Math.min(max, v)));
           }}
           onPointerUp={commit}
           onKeyUp={commit}

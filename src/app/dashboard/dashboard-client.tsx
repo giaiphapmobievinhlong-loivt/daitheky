@@ -369,7 +369,7 @@ export function DashboardClient({
         <PriceRange
           className="col-span-full flex flex-col justify-center px-1"
           max={PRICE_MAX}
-          step={0.5}
+          step={0.1}
           lo={priceLo}
           hi={priceHi}
           onChange={(lo, hi) => { setPriceLo(lo); setPriceHi(hi); }}
