@@ -30,7 +30,7 @@ export async function GET(req: Request) {
   const segment = q.get("segment") ?? ""; // source price segment code 1..7
   const minPrice = num("minPrice"); // tỷ
   const maxPrice = num("maxPrice"); // tỷ
-  const attribute = (q.get("attribute") ?? "").trim(); // e.g. "Ô tô"
+  const attributes = q.getAll("attribute").map((a) => a.trim()).filter(Boolean); // e.g. ["Ô tô","Kinh doanh"]
 
   // Who's survey are we viewing? Members always see their own.
   const viewUser = q.get("viewUser") ?? ""; // admin only: a userId, or "all"
@@ -53,7 +53,7 @@ export async function GET(req: Request) {
   }
   if (minPrice != null) conds.push(sql`${listings.priceValue} >= ${minPrice}`);
   if (maxPrice != null) conds.push(sql`${listings.priceValue} <= ${maxPrice}`);
-  if (attribute) conds.push(sql`${listings.attribute} @> ${JSON.stringify([attribute])}::jsonb`);
+  if (attributes.length) conds.push(sql`${listings.attribute} @> ${JSON.stringify(attributes)}::jsonb`);
   if (floors) {
     const f = parseInt(floors, 10);
     if (!Number.isNaN(f)) conds.push(eq(listings.floor, f));

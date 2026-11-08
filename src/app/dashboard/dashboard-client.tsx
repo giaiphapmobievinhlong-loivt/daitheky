@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Combobox } from "@/components/ui/combobox";
+import { MultiCombobox } from "@/components/ui/multi-combobox";
 import { PriceRange } from "@/components/ui/price-range";
 import {
   Table,
@@ -88,7 +89,7 @@ export function DashboardClient({
   const [appliedLo, setAppliedLo] = useState(0); // applied (drives query)
   const [appliedHi, setAppliedHi] = useState(PRICE_MAX);
   const [floors, setFloors] = useState(ALL);
-  const [attribute, setAttribute] = useState(ALL);
+  const [attrs, setAttrs] = useState<string[]>([]);
   const [surveyed, setSurveyed] = useState(ALL);
   const [sortBy, setSortBy] = useState("area");
   const [sortDir, setSortDir] = useState("desc");
@@ -143,7 +144,7 @@ export function DashboardClient({
       if (appliedLo > 0) params.set("minPrice", String(appliedLo));
       if (appliedHi < PRICE_MAX) params.set("maxPrice", String(appliedHi));
       if (floors !== ALL) params.set("floors", floors);
-      if (attribute !== ALL) params.set("attribute", attribute);
+      for (const a of attrs) params.append("attribute", a);
       if (surveyed !== ALL) params.set("surveyed", surveyed === "yes" ? "yes" : "no");
       if (isAdmin && viewUser !== "self") params.set("viewUser", viewUser);
 
@@ -158,7 +159,7 @@ export function DashboardClient({
     } finally {
       setLoading(false);
     }
-  }, [page, sortBy, sortDir, keyword, district, ward, minFront, priceSeg, appliedLo, appliedHi, floors, attribute, surveyed, viewUser, isAdmin, router]);
+  }, [page, sortBy, sortDir, keyword, district, ward, minFront, priceSeg, appliedLo, appliedHi, floors, attrs, surveyed, viewUser, isAdmin, router]);
 
   useEffect(() => {
     loadFilters();
@@ -390,16 +391,13 @@ export function DashboardClient({
           ]}
         />
 
-        <Combobox
-          value={attribute}
-          onChange={(v) => { setAttribute(v); resetToFirstPage(); }}
-          placeholder="Đặc điểm"
+        <MultiCombobox
+          values={attrs}
+          onChange={(v) => { setAttrs(v); resetToFirstPage(); }}
+          placeholder="Đặc điểm (chọn nhiều)"
           searchPlaceholder="Tìm đặc điểm..."
           emptyText="Không có"
-          options={[
-            { value: ALL, label: "Mọi đặc điểm" },
-            ...ATTRIBUTES.map((a) => ({ value: a, label: a })),
-          ]}
+          options={ATTRIBUTES.map((a) => ({ value: a, label: a }))}
         />
 
         <Combobox
