@@ -120,3 +120,17 @@ export const socialAccounts = pgTable("social_accounts", {
 });
 
 export type SocialAccount = typeof socialAccounts.$inferSelect;
+
+/**
+ * Per-user session revocation marker. `revokeBefore` is a unix-seconds cutoff:
+ * any app session token issued (iat) before it is treated as logged out. The
+ * "Đăng xuất khỏi mọi thiết bị" button sets this to "now", invalidating every
+ * existing session everywhere without touching the signing secret.
+ */
+export const authEpochs = pgTable("auth_epochs", {
+  userId: text("user_id").primaryKey(),
+  revokeBefore: bigint("revoke_before", { mode: "number" }).notNull(), // unix seconds
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+export type AuthEpoch = typeof authEpochs.$inferSelect;

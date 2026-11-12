@@ -253,6 +253,19 @@ export function DashboardClient({
     router.refresh();
   }
 
+  async function logoutAll() {
+    if (
+      !window.confirm(
+        "Đăng xuất khỏi TẤT CẢ thiết bị? Mọi nơi đang đăng nhập (kể cả máy này) sẽ phải đăng nhập lại."
+      )
+    )
+      return;
+    await fetch("/api/auth/logout-all", { method: "POST" });
+    toast.success("Đã đăng xuất khỏi mọi thiết bị");
+    router.replace("/login");
+    router.refresh();
+  }
+
   const totalPages = Math.max(Math.ceil(total / pageSize), 1);
 
   function resetToFirstPage() {
@@ -289,6 +302,9 @@ export function DashboardClient({
           </Button>
           <Button variant="outline" onClick={logout}>
             <LogOut /> Đăng xuất
+          </Button>
+          <Button variant="outline" onClick={logoutAll} title="Đăng xuất khỏi mọi thiết bị">
+            <LogOut /> Đăng xuất mọi thiết bị
           </Button>
         </div>
       </div>
