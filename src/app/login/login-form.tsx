@@ -2,25 +2,17 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import FingerprintJS from "@fingerprintjs/fingerprintjs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Loader2 } from "lucide-react";
 
-// Computes the same browser fingerprint (visitorId) the source website uses,
-// so logging in here does not bump the user's session on tuan123.daitheky.net
-// when done from the same browser.
-async function getVisitorId(): Promise<string | undefined> {
-  try {
-    const fp = await FingerprintJS.load();
-    const { visitorId } = await fp.get();
-    return visitorId;
-  } catch {
-    return undefined;
-  }
-}
+// Fixed-device mode: the app always identifies as ONE source device (a stable
+// `sum`), so logging in from any phone/computer never trips the source's
+// "thiết bị mới" single-device lock. Trade-off: signing into the tuan123
+// website directly uses a different fingerprint and will bump this session.
+const APP_DEVICE_SUM = "d41d8cd98f00b204e9800998ecf8427e";
 
 export function LoginForm() {
   const router = useRouter();
@@ -32,7 +24,7 @@ export function LoginForm() {
     e.preventDefault();
     setLoading(true);
     try {
-      const sum = await getVisitorId();
+      const sum = APP_DEVICE_SUM;
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
