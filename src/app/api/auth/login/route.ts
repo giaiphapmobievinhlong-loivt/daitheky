@@ -47,14 +47,22 @@ export async function POST(req: Request) {
         await sourceLogout(prev[0].token).catch(() => {});
         await sleep(600);
       }
-      try {
-        result = await sourceLogin(username, password, sum);
-      } catch {
-        // Still locked (no stored token yet, or source needs a manual logout).
+      // Retry a few times: switching to the fixed app device sometimes needs the
+      // source a moment to release the previous device.
+      let recovered = false;
+      for (let i = 0; i < 3 && !recovered; i++) {
+        try {
+          result = await sourceLogin(username, password, sum);
+          recovered = true;
+        } catch {
+          await sleep(800);
+        }
+      }
+      if (!recovered) {
         return NextResponse.json(
           {
             error:
-              "Tài khoản đang đăng nhập ở thiết bị/trình duyệt khác. Hãy đăng xuất ở nơi đó (mở daitheky.vercel.app và bấm Đăng xuất) rồi thử lại. Sau lần này hệ thống sẽ tự giải phóng cho các lần sau.",
+              "Tài khoản đang bị khóa ở một thiết bị cũ mà máy chủ không tự giải phóng được. Cách xử lý: (1) dùng 'Quên mật khẩu' trên tuan123.daitheky.net để đặt lại mật khẩu (thường xóa khóa thiết bị), hoặc (2) nhờ Đại Thế Kỷ reset thiết bị cho số 0379386629. Sau khi vào lại 1 lần, app sẽ không bị khóa nữa.",
           },
           { status: 401 }
         );
