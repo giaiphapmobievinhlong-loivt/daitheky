@@ -69,6 +69,9 @@ export async function POST(req: Request) {
       }
     }
 
+    if (!result) {
+      return NextResponse.json({ error: "Đăng nhập thất bại" }, { status: 401 });
+    }
     const { accessToken, user } = result;
     const jwt = decodeSourceJwt(accessToken);
     const userId = (jwt.id as string) || (user?.id as string) || username;
