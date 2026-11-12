@@ -134,3 +134,18 @@ export const authEpochs = pgTable("auth_epochs", {
 });
 
 export type AuthEpoch = typeof authEpochs.$inferSelect;
+
+/**
+ * Latest source (tuan123) token per account, kept server-side so a fresh login
+ * from a brand-new device can free the source's single-device lock on the
+ * user's behalf (call /auth/logout with this token, then retry) — the user
+ * doesn't need to know which old device still holds the slot.
+ */
+export const sourceSessions = pgTable("source_sessions", {
+  username: text("username").primaryKey(),
+  userId: text("user_id"),
+  token: text("token").notNull(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+export type SourceSession = typeof sourceSessions.$inferSelect;
