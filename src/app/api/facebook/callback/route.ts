@@ -31,7 +31,7 @@ export async function GET(req: Request) {
   store.delete("fb_oauth_state");
 
   try {
-    const short = await exchangeCodeForToken(code, url.origin);
+    const short = await exchangeCodeForToken(code);
     if (!short.access_token) throw new Error(short.error?.message || "Không lấy được token");
 
     const long = await exchangeForLongLived(short.access_token);

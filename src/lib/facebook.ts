@@ -12,14 +12,21 @@ export function fbConfigured(): boolean {
   return !!FB_APP_ID && !!FB_APP_SECRET;
 }
 
-export function oauthRedirectUri(origin: string): string {
-  return `${origin}/api/facebook/callback`;
+// The OAuth redirect_uri MUST exactly match one whitelisted in the Facebook
+// app's Login settings. Deriving it from req.url breaks on Vercel because a
+// request can arrive on the long per-deploy host instead of the alias, so the
+// redirect_uri would differ from the whitelisted one → "URL Blocked". Pin it to
+// the canonical domain (overridable via env for other environments).
+const APP_BASE_URL = (process.env.APP_BASE_URL ?? "https://daitheky.vercel.app").replace(/\/+$/, "");
+
+export function oauthRedirectUri(): string {
+  return `${APP_BASE_URL}/api/facebook/callback`;
 }
 
-export function oauthDialogUrl(origin: string, state: string): string {
+export function oauthDialogUrl(state: string): string {
   const p = new URLSearchParams({
     client_id: FB_APP_ID,
-    redirect_uri: oauthRedirectUri(origin),
+    redirect_uri: oauthRedirectUri(),
     scope: FB_SCOPES.join(","),
     response_type: "code",
     state,
@@ -29,11 +36,11 @@ export function oauthDialogUrl(origin: string, state: string): string {
 
 type TokenResp = { access_token?: string; expires_in?: number; error?: { message?: string } };
 
-export async function exchangeCodeForToken(code: string, origin: string): Promise<TokenResp> {
+export async function exchangeCodeForToken(code: string): Promise<TokenResp> {
   const p = new URLSearchParams({
     client_id: FB_APP_ID,
     client_secret: FB_APP_SECRET,
-    redirect_uri: oauthRedirectUri(origin),
+    redirect_uri: oauthRedirectUri(),
     code,
   });
   const res = await fetch(`${FB_GRAPH}/oauth/access_token?${p.toString()}`);

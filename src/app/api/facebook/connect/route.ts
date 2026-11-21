@@ -12,7 +12,6 @@ export async function GET(req: Request) {
     return NextResponse.redirect(new URL("/dashboard?fb=notconfigured", req.url));
   }
 
-  const origin = new URL(req.url).origin;
   const state = crypto.randomUUID();
   const store = await cookies();
   store.set("fb_oauth_state", state, {
@@ -23,5 +22,5 @@ export async function GET(req: Request) {
     maxAge: 600,
   });
 
-  return NextResponse.redirect(oauthDialogUrl(origin, state));
+  return NextResponse.redirect(oauthDialogUrl(state));
 }
