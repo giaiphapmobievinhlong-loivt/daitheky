@@ -101,6 +101,13 @@ export function DashboardClient({
     configured: false,
   });
 
+  // zalo OA connection
+  const [zalo, setZalo] = useState<{ connected: boolean; name: string | null; configured: boolean }>({
+    connected: false,
+    name: null,
+    configured: false,
+  });
+
   // admin: whose survey to view ("self" = own; "all" = everyone; or a userId)
   const [viewUser, setViewUser] = useState("self");
   const [members, setMembers] = useState<
@@ -180,8 +187,16 @@ export function DashboardClient({
       .catch(() => {});
   }, []);
 
+  const loadZalo = useCallback(() => {
+    fetch("/api/zalo/status")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => j && setZalo({ connected: j.connected, name: j.name, configured: j.configured }))
+      .catch(() => {});
+  }, []);
+
   useEffect(() => {
     loadFb();
+    loadZalo();
     // show result of the OAuth round-trip
     const p = new URLSearchParams(window.location.search);
     const s = p.get("fb");
@@ -193,12 +208,27 @@ export function DashboardClient({
       else if (s === "badstate") toast.error("Phiên kết nối không hợp lệ, thử lại");
       window.history.replaceState({}, "", "/dashboard");
     }
-  }, [loadFb]);
+    const z = p.get("zalo");
+    if (z) {
+      if (z === "connected") toast.success("Đã kết nối Zalo OA");
+      else if (z === "notconfigured") toast.error("Zalo chưa được cấu hình (thiếu App ID/Secret)");
+      else if (z === "cancelled") toast.info("Đã huỷ kết nối Zalo");
+      else if (z === "error") toast.error("Kết nối Zalo lỗi: " + (p.get("msg") || ""));
+      else if (z === "badstate") toast.error("Phiên kết nối Zalo không hợp lệ, thử lại");
+      window.history.replaceState({}, "", "/dashboard");
+    }
+  }, [loadFb, loadZalo]);
 
   async function disconnectFb() {
     await fetch("/api/facebook/disconnect", { method: "POST" });
     toast.success("Đã ngắt kết nối Facebook");
     loadFb();
+  }
+
+  async function disconnectZalo() {
+    await fetch("/api/zalo/disconnect", { method: "POST" });
+    toast.success("Đã ngắt kết nối Zalo");
+    loadZalo();
   }
 
   useEffect(() => {
@@ -293,6 +323,18 @@ export function DashboardClient({
               <Button variant="outline" asChild>
                 <a href="/api/facebook/connect">
                   <Send /> Kết nối Facebook
+                </a>
+              </Button>
+            ))}
+          {zalo.configured &&
+            (zalo.connected ? (
+              <Button variant="outline" onClick={disconnectZalo} title={zalo.name ?? ""}>
+                <Send /> Zalo: {zalo.name || "đã kết nối"} ✕
+              </Button>
+            ) : (
+              <Button variant="outline" asChild>
+                <a href="/api/zalo/connect">
+                  <Send /> Kết nối Zalo OA
                 </a>
               </Button>
             ))}

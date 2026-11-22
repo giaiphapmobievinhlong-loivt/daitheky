@@ -114,8 +114,9 @@ export const socialAccounts = pgTable("social_accounts", {
   externalId: text("external_id"), // fb user id
   name: text("name"),
   userAccessToken: text("user_access_token"),
+  refreshToken: text("refresh_token"), // Zalo OA: used to renew the short-lived access_token
   pages: jsonb("pages").$type<{ id: string; name: string; accessToken: string; category?: string }[]>().default([]),
-  expiresAt: bigint("expires_at", { mode: "number" }),
+  expiresAt: bigint("expires_at", { mode: "number" }), // unix seconds when access_token expires
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
