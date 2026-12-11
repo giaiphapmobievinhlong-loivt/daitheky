@@ -58,7 +58,9 @@ export function PostDialog({
   // refresh the full gallery from the source in the background.
   useEffect(() => {
     if (!open || !listing) return;
-    const cached = Array.isArray(listing.images) ? listing.images : [];
+    const cached = Array.isArray(listing.images)
+      ? listing.images.filter((x): x is string => typeof x === "string")
+      : [];
     setGallery(cached);
     setBroken(new Set());
     setLoadingGallery(true);

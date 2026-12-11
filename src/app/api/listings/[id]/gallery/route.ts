@@ -9,11 +9,24 @@ export const maxDuration = 30;
 
 const API_BASE = process.env.SOURCE_API_BASE ?? "https://api-dtk.thangbk.com";
 
-type SourceImage = {
-  image?: { url?: string };
-  medium?: { url?: string };
-  thumb?: { url?: string };
-};
+// The source returns each photo as `{ image, medium, thumb }`. On the detail
+// endpoint these are plain URL strings; the upload endpoint uses `{ url }`
+// objects. Accept both (and a bare string) so no photo is dropped.
+type UrlField = string | { url?: string } | null | undefined;
+type SourceImage = string | { image?: UrlField; medium?: UrlField; thumb?: UrlField; url?: string };
+
+function urlOf(f: UrlField): string | undefined {
+  if (!f) return undefined;
+  if (typeof f === "string") return f;
+  return f.url || undefined;
+}
+
+function pickUrl(i: SourceImage): string | undefined {
+  if (!i) return undefined;
+  if (typeof i === "string") return i;
+  // Prefer full size, fall back to medium/thumb.
+  return urlOf(i.image) || urlOf(i.medium) || urlOf(i.thumb) || i.url || undefined;
+}
 
 /**
  * GET /api/listings/:id/gallery
@@ -38,14 +51,14 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       throw new SourceAuthError();
     }
     const detail = json?.detail ?? json;
-    const imgs: SourceImage[] = Array.isArray(detail?.images) ? detail.images : [];
+    // Same order as the tuan123 detail page: approval_images first, then images.
+    const imgs: SourceImage[] = [
+      ...(Array.isArray(detail?.approval_images) ? detail.approval_images : []),
+      ...(Array.isArray(detail?.images) ? detail.images : []),
+    ];
     // Full-resolution urls, de-duplicated, keep order.
     const urls = Array.from(
-      new Set(
-        imgs
-          .map((i) => i.image?.url || i.medium?.url || i.thumb?.url)
-          .filter((u): u is string => !!u)
-      )
+      new Set(imgs.map(pickUrl).filter((u): u is string => !!u && /^https?:\/\//.test(u)))
     );
     // Cache the fetched image URLs on the listing so the Post dialog can show
     // them instantly next time without re-hitting the source.
