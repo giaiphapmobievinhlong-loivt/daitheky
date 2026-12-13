@@ -13,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Combobox } from "@/components/ui/combobox";
 import { buildPost } from "@/lib/post-template";
+import { makeZip } from "@/lib/zip";
 import type { ListingDTO } from "@/lib/types";
 import { Copy, Download, ExternalLink, Loader2, Rocket, Send, Check, CheckCircle2 } from "lucide-react";
 
@@ -135,26 +136,90 @@ export function PostDialog({
     }
   }
 
+  // Fetch the selected photos through our proxy (avoids CORS / hotlink issues).
+  async function fetchSelected(): Promise<File[]> {
+    const prefix = `nha_${listing?.id?.slice(0, 6) || "anh"}`;
+    const results: (File | null)[] = new Array(selectedImages.length).fill(null);
+    let next = 0;
+    async function worker() {
+      while (next < selectedImages.length) {
+        const i = next++;
+        try {
+          const res = await fetch(`/api/download?url=${encodeURIComponent(selectedImages[i])}`);
+          if (!res.ok) continue;
+          const blob = await res.blob();
+          const type = blob.type || "image/jpeg";
+          const ext = type.includes("png") ? "png" : type.includes("webp") ? "webp" : "jpg";
+          results[i] = new File([blob], `${prefix}_${i + 1}.${ext}`, { type });
+        } catch {}
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(4, selectedImages.length) }, worker));
+    return results.filter((f): f is File => !!f);
+  }
+
+  function saveBlob(blob: Blob, name: string) {
+    const href = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = href;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(href), 60_000);
+  }
+
+  // Phones/tablets: the share sheet lets the user "Lưu ảnh" straight into Photos.
+  function canShareFiles(files: File[]) {
+    const mobile =
+      typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches;
+    return !!(mobile && navigator.canShare?.({ files }));
+  }
+
+  async function shareFiles(files: File[]) {
+    try {
+      await navigator.share({ files });
+      return true;
+    } catch (e) {
+      if (e instanceof DOMException && e.name === "AbortError") return true; // user cancelled
+      // Lost the click "gesture" while fetching → ask for one more tap.
+      toast("Ảnh đã sẵn sàng", {
+        description: `${files.length} ảnh — bấm để lưu vào máy`,
+        duration: 20_000,
+        action: { label: "Lưu ảnh", onClick: () => navigator.share({ files }).catch(() => {}) },
+      });
+      return false;
+    }
+  }
+
   async function downloadSelected() {
     if (selectedImages.length === 0) {
       toast.info("Chưa chọn ảnh nào");
       return;
     }
     setDownloading(true);
+    const tid = toast.loading(`Đang tải ${selectedImages.length} ảnh...`);
     try {
-      for (let i = 0; i < selectedImages.length; i++) {
-        const name = `nha_${listing?.id?.slice(0, 6) || "anh"}_${i + 1}.jpg`;
-        const href = `/api/download?url=${encodeURIComponent(selectedImages[i])}&name=${encodeURIComponent(name)}`;
-        const a = document.createElement("a");
-        a.href = href;
-        a.download = name;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        await new Promise((r) => setTimeout(r, 400));
+      const files = await fetchSelected();
+      toast.dismiss(tid);
+      if (files.length === 0) {
+        toast.error("Không tải được ảnh nào, thử lại sau");
+        return;
       }
-      toast.success(`Đang tải ${selectedImages.length} ảnh về máy`);
+      const failed = selectedImages.length - files.length;
+      if (canShareFiles(files)) {
+        await shareFiles(files);
+      } else if (files.length === 1) {
+        saveBlob(files[0], files[0].name);
+        toast.success("Đã tải 1 ảnh về máy");
+      } else {
+        const zip = await makeZip(files.map((f) => ({ name: f.name, blob: f })));
+        saveBlob(zip, `nha_${listing?.id?.slice(0, 6) || "anh"}_${files.length}anh.zip`);
+        toast.success(`Đã tải ${files.length} ảnh (file .zip) về máy`);
+      }
+      if (failed > 0) toast.warning(`${failed} ảnh không tải được, đã bỏ qua`);
     } finally {
+      toast.dismiss(tid);
       setDownloading(false);
     }
   }
@@ -191,10 +256,13 @@ export function PostDialog({
   }
 
   async function prepareAndOpen(url: string, channel: string) {
-    await copy();
-    await downloadSelected();
+    // Open the tab and copy immediately, while the click still counts as a user
+    // action — doing it after the downloads makes browsers block the popup.
+    const copied = copy();
     openPlatform(url);
     markPosted(channel);
+    await copied;
+    await downloadSelected();
   }
 
   async function postFanpage() {
