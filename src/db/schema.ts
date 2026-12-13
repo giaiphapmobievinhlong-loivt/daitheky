@@ -150,3 +150,29 @@ export const sourceSessions = pgTable("source_sessions", {
 });
 
 export type SourceSession = typeof sourceSessions.$inferSelect;
+
+/**
+ * Per-user "posted" marker for a listing. Created/updated whenever a member
+ * posts a listing (Fanpage auto-post, or one of the manual-post buttons), so
+ * the dashboard can show which houses they've already posted.
+ */
+export const posts = pgTable(
+  "posts",
+  {
+    id: text("id").primaryKey(), // `${listingId}:${userId}`
+    listingId: text("listing_id").notNull(),
+    userId: text("user_id").notNull(),
+    username: text("username"),
+    fullName: text("full_name"),
+    channels: jsonb("channels").$type<string[]>().default([]), // e.g. ["fanpage","group","zalo"]
+    count: integer("count").notNull().default(0),
+    firstPostedAt: timestamp("first_posted_at").notNull().defaultNow(),
+    lastPostedAt: timestamp("last_posted_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byListing: index("posts_listing_idx").on(t.listingId),
+    byUser: index("posts_user_idx").on(t.userId),
+  })
+);
+
+export type Post = typeof posts.$inferSelect;

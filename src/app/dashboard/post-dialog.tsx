@@ -14,21 +14,33 @@ import { Badge } from "@/components/ui/badge";
 import { Combobox } from "@/components/ui/combobox";
 import { buildPost } from "@/lib/post-template";
 import type { ListingDTO } from "@/lib/types";
-import { Copy, Download, ExternalLink, Loader2, Rocket, Send, Check } from "lucide-react";
+import { Copy, Download, ExternalLink, Loader2, Rocket, Send, Check, CheckCircle2 } from "lucide-react";
 
 const FB_PROFILE = "https://www.facebook.com/";
 const FB_GROUPS = "https://www.facebook.com/groups/feed/";
 const THREADS = "https://www.threads.net/";
 const ZALO = "https://chat.zalo.me/";
 
+export const CHANNEL_LABELS: Record<string, string> = {
+  fanpage: "Fanpage",
+  fb: "FB cá nhân",
+  group: "Group",
+  threads: "Threads",
+  zalo: "Zalo",
+};
+export const channelLabels = (cs: string[]) => cs.map((c) => CHANNEL_LABELS[c] ?? c).join(", ");
+
 export function PostDialog({
   listing,
   open,
   onOpenChange,
+  onPosted,
 }: {
   listing: ListingDTO | null;
   open: boolean;
   onOpenChange: (v: boolean) => void;
+  /** Called with the new posted marker (or null when cleared). */
+  onPosted?: (id: string, posted: ListingDTO["posted"]) => void;
 }) {
   const initial = useMemo(() => (listing ? buildPost(listing) : ""), [listing]);
   const [text, setText] = useState(initial);
@@ -47,6 +59,10 @@ export function PostDialog({
   const [posting, setPosting] = useState(false);
 
   useEffect(() => setText(initial), [initial]);
+
+  // posted marker shown in the dialog (kept locally so it updates live)
+  const [posted, setPosted] = useState<ListingDTO["posted"]>(null);
+  useEffect(() => setPosted(listing?.posted ?? null), [listing]);
 
   const allImages = useMemo(() => {
     if (!listing) return [];
@@ -143,14 +159,42 @@ export function PostDialog({
     }
   }
 
+  // Remember that this listing was posted (per user) so the list can mark it.
+  async function markPosted(channel: string) {
+    if (!listing) return;
+    try {
+      const res = await fetch(`/api/listings/${listing.id}/posted`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ channel }),
+      });
+      if (res.ok) {
+        const j = await res.json();
+        setPosted(j.posted);
+        onPosted?.(listing.id, j.posted);
+      }
+    } catch {}
+  }
+
+  async function clearPosted() {
+    if (!listing) return;
+    const res = await fetch(`/api/listings/${listing.id}/posted`, { method: "DELETE" });
+    if (res.ok) {
+      setPosted(null);
+      onPosted?.(listing.id, null);
+      toast.success("Đã bỏ đánh dấu đã đăng");
+    } else toast.error("Không bỏ đánh dấu được");
+  }
+
   function openPlatform(url: string) {
     window.open(url, "_blank", "noopener,noreferrer");
   }
 
-  async function prepareAndOpen(url: string) {
+  async function prepareAndOpen(url: string, channel: string) {
     await copy();
     await downloadSelected();
     openPlatform(url);
+    markPosted(channel);
   }
 
   async function postFanpage() {
@@ -174,6 +218,7 @@ export function PostDialog({
       toast.success(
         json.posted ? `Đã đăng lên Fanpage (${json.posted} ảnh)` : "Đã đăng lên Fanpage"
       );
+      markPosted("fanpage");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Lỗi đăng Fanpage");
     } finally {
@@ -193,6 +238,21 @@ export function PostDialog({
       <DialogContent className="max-w-2xl">
         <DialogHeader>
           <DialogTitle>Soạn & đăng bài</DialogTitle>
+          {posted && (
+            <div className="flex flex-wrap items-center gap-2 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
+              <CheckCircle2 className="h-4 w-4" />
+              <span>
+                Bạn đã đăng căn này {posted.count} lần
+                {" · "}
+                {channelLabels(posted.channels)}
+                {" · lần cuối "}
+                {new Date(posted.lastPostedAt).toLocaleString("vi-VN")}
+              </span>
+              <button className="ml-auto text-xs underline" onClick={clearPosted}>
+                Bỏ đánh dấu
+              </button>
+            </div>
+          )}
           <DialogDescription>
             Chọn ảnh muốn dùng (bỏ tick ảnh có người). Chỉ ảnh được tick mới được
             tải/đăng.
@@ -306,7 +366,7 @@ export function PostDialog({
           </div>
           <div className="flex flex-wrap gap-2">
             {platforms.map((p) => (
-              <Button key={p.key} variant="outline" onClick={() => prepareAndOpen(p.url)}>
+              <Button key={p.key} variant="outline" onClick={() => prepareAndOpen(p.url, p.key)}>
                 <ExternalLink /> {p.label}
               </Button>
             ))}

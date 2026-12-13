@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSession, isAdminUsername } from "@/lib/auth";
 import { db } from "@/db";
-import { listings, surveys } from "@/db/schema";
+import { listings, posts, surveys } from "@/db/schema";
 import { and, asc, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
 
 export async function GET(req: Request) {
@@ -18,6 +18,7 @@ export async function GET(req: Request) {
   const district = q.get("district") ?? "";
   const ward = q.get("ward") ?? "";
   const surveyed = q.get("surveyed") ?? ""; // "", "yes", "no"
+  const postedQ = q.get("posted") ?? ""; // "", "yes", "no"
   const floors = q.get("floors") ?? "";
   const sortBy = q.get("sortBy") ?? "area";
   const sortDir = q.get("sortDir") ?? "desc";
@@ -70,6 +71,14 @@ export async function GET(req: Request) {
     }
   }
 
+  // posted filter
+  if (postedQ === "yes" || postedQ === "no") {
+    const ex = viewAll
+      ? sql`exists (select 1 from ${posts} p where p.listing_id = ${listings.id})`
+      : sql`exists (select 1 from ${posts} p where p.listing_id = ${listings.id} and p.user_id = ${targetUserId})`;
+    conds.push(postedQ === "yes" ? ex : sql`not ${ex}`);
+  }
+
   const where = conds.length ? and(...conds) : undefined;
 
   const sortCol =
@@ -90,6 +99,28 @@ export async function GET(req: Request) {
 
   const ids = listingRows.map((r) => r.id);
 
+  // Posted markers for this page.
+  const postRows = ids.length
+    ? await db
+        .select()
+        .from(posts)
+        .where(
+          viewAll
+            ? inArray(posts.listingId, ids)
+            : and(inArray(posts.listingId, ids), eq(posts.userId, targetUserId))
+        )
+    : [];
+  const postedCount = new Map<string, number>();
+  const myPost = new Map<string, (typeof postRows)[number]>();
+  for (const p of postRows) {
+    postedCount.set(p.listingId, (postedCount.get(p.listingId) ?? 0) + 1);
+    if (p.userId === targetUserId) myPost.set(p.listingId, p);
+  }
+  const postedOf = (id: string) => {
+    const p = myPost.get(id);
+    return p ? { channels: p.channels ?? [], count: p.count, lastPostedAt: p.lastPostedAt } : null;
+  };
+
   // Attach survey data.
   let rows;
   if (viewAll) {
@@ -106,6 +137,8 @@ export async function GET(req: Request) {
       return {
         ...l,
         surveyed: list.some((s) => s.surveyed),
+        posted: postedOf(l.id),
+        postedBy: postedCount.get(l.id) ?? 0,
         surveyNote: null,
         surveyPhotos: [],
         surveyList: list.map((s) => ({
@@ -132,6 +165,7 @@ export async function GET(req: Request) {
       return {
         ...l,
         surveyed: s?.surveyed ?? false,
+        posted: postedOf(l.id),
         surveyNote: s?.note ?? null,
         surveyPhotos: s?.photos ?? [],
         surveyList: undefined,

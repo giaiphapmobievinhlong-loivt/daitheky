@@ -33,6 +33,10 @@ export type ListingDTO = {
     photos: string[];
     surveyedAt: string | null;
   }[];
+  /** Current user's (or viewed member's) posted marker; null = not posted. */
+  posted?: { channels: string[]; count: number; lastPostedAt: string } | null;
+  /** Admin "mọi người" view: how many members posted this listing. */
+  postedBy?: number;
   sourceCreated: number | null;
   sourceModified: number | null;
   sourcePublished: number | null;

@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/table";
 import type { FiltersData, ListingDTO } from "@/lib/types";
 import { publicAddress, formatPrice } from "@/lib/mapper";
-import { PostDialog } from "./post-dialog";
+import { PostDialog, channelLabels } from "./post-dialog";
 import { SurveyDialog } from "./survey-dialog";
 import {
   Loader2,
@@ -91,6 +91,7 @@ export function DashboardClient({
   const [floors, setFloors] = useState(ALL);
   const [attrs, setAttrs] = useState<string[]>([]);
   const [surveyed, setSurveyed] = useState(ALL);
+  const [postedF, setPostedF] = useState(ALL);
   const [sortBy, setSortBy] = useState("area");
   const [sortDir, setSortDir] = useState("desc");
 
@@ -153,6 +154,7 @@ export function DashboardClient({
       if (floors !== ALL) params.set("floors", floors);
       for (const a of attrs) params.append("attribute", a);
       if (surveyed !== ALL) params.set("surveyed", surveyed === "yes" ? "yes" : "no");
+      if (postedF !== ALL) params.set("posted", postedF);
       if (isAdmin && viewUser !== "self") params.set("viewUser", viewUser);
 
       const res = await fetch(`/api/listings?${params.toString()}`);
@@ -166,7 +168,7 @@ export function DashboardClient({
     } finally {
       setLoading(false);
     }
-  }, [page, sortBy, sortDir, keyword, district, ward, minFront, priceSeg, appliedLo, appliedHi, floors, attrs, surveyed, viewUser, isAdmin, router]);
+  }, [page, sortBy, sortDir, keyword, district, ward, minFront, priceSeg, appliedLo, appliedHi, floors, attrs, surveyed, postedF, viewUser, isAdmin, router]);
 
   useEffect(() => {
     loadFilters();
@@ -472,6 +474,18 @@ export function DashboardClient({
         />
 
         <Combobox
+          value={postedF}
+          onChange={(v) => { setPostedF(v); resetToFirstPage(); }}
+          placeholder="Đăng bài"
+          searchPlaceholder="Tìm..."
+          options={[
+            { value: ALL, label: "Đã/chưa đăng" },
+            { value: "yes", label: "Đã đăng" },
+            { value: "no", label: "Chưa đăng" },
+          ]}
+        />
+
+        <Combobox
           value={`${sortBy}:${sortDir}`}
           onChange={(v) => {
             const [b, d] = v.split(":");
@@ -555,7 +569,14 @@ export function DashboardClient({
               </TableRow>
             ) : (
               rows.map((r) => (
-                <TableRow key={r.id}>
+                <TableRow
+                  key={r.id}
+                  className={
+                    r.posted || (viewUser === "all" && (r.postedBy ?? 0) > 0)
+                      ? "bg-emerald-50/60 hover:bg-emerald-50 dark:bg-emerald-950/30"
+                      : undefined
+                  }
+                >
                   <TableCell>
                     {r.avatar ? (
                       // eslint-disable-next-line @next/next/no-img-element
@@ -566,6 +587,19 @@ export function DashboardClient({
                   </TableCell>
                   <TableCell className="max-w-[260px]">
                     <div className="line-clamp-2 text-sm font-medium">{r.title}</div>
+                    {r.posted ? (
+                      <Badge
+                        variant="success"
+                        className="mt-1 gap-1"
+                        title={`Đã đăng ${r.posted.count} lần · lần cuối ${new Date(r.posted.lastPostedAt).toLocaleString("vi-VN")}`}
+                      >
+                        <CheckCircle2 className="h-3 w-3" /> Đã đăng · {channelLabels(r.posted.channels)}
+                      </Badge>
+                    ) : viewUser === "all" && (r.postedBy ?? 0) > 0 ? (
+                      <Badge variant="success" className="mt-1 gap-1">
+                        <CheckCircle2 className="h-3 w-3" /> {r.postedBy} người đã đăng
+                      </Badge>
+                    ) : null}
                   </TableCell>
                   <TableCell className="max-w-[200px] text-sm">
                     {publicAddress(r) || "—"}
@@ -603,8 +637,17 @@ export function DashboardClient({
                   </TableCell>
                   <TableCell>
                     <div className="flex justify-end gap-1">
-                      <Button size="sm" variant="outline" onClick={() => setPostItem(r)}>
-                        <Share2 /> Đăng
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setPostItem(r)}
+                        className={
+                          r.posted
+                            ? "border-emerald-500 text-emerald-700 hover:text-emerald-800 dark:text-emerald-300"
+                            : undefined
+                        }
+                      >
+                        {r.posted ? <CheckCircle2 /> : <Share2 />} {r.posted ? "Đã đăng" : "Đăng"}
                       </Button>
                       <Button
                         size="sm"
@@ -654,6 +697,9 @@ export function DashboardClient({
         listing={postItem}
         open={!!postItem}
         onOpenChange={(v) => !v && setPostItem(null)}
+        onPosted={(id, posted) => {
+          setRows((rs) => rs.map((x) => (x.id === id ? { ...x, posted } : x)));
+        }}
       />
       <SurveyDialog
         listing={surveyItem}
