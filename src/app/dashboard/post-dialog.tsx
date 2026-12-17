@@ -29,6 +29,10 @@ export const CHANNEL_LABELS: Record<string, string> = {
   threads: "Threads",
   zalo: "Zalo",
 };
+/** daitheky.net thumbnails/medium (`.th.` / `.md.`) → original full-size URL. */
+const fullSize = (u: string) =>
+  /daitheky\.net\//i.test(u) ? u.replace(/\.(th|md)\.(jpe?g|png|webp)(\?.*)?$/i, ".$2$3") : u;
+
 export const channelLabels = (cs: string[]) => cs.map((c) => CHANNEL_LABELS[c] ?? c).join(", ");
 
 export function PostDialog({
@@ -67,8 +71,14 @@ export function PostDialog({
 
   const allImages = useMemo(() => {
     if (!listing) return [];
-    const all = [listing.avatar, ...gallery, ...(listing.surveyPhotos ?? [])];
-    return Array.from(new Set(all.filter((x): x is string => !!x)));
+    // The source's avatar is a tiny thumbnail (`xxx.th.jpg`, ~8 KB) — posting it
+    // makes the first Facebook photo small and blurry. Use the full-size file
+    // (`xxx.jpg`) instead; it's usually already in the gallery, so the Set
+    // de-duplicates it.
+    const all = [listing.avatar, ...gallery, ...(listing.surveyPhotos ?? [])]
+      .filter((x): x is string => !!x)
+      .map(fullSize);
+    return Array.from(new Set(all));
   }, [listing, gallery]);
 
   // When the dialog opens for a listing: show cached images instantly, then
